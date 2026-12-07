@@ -1,0 +1,63 @@
+/* Portrait quotation – 900 x 1273 px (A4 ratio). Loaded on top of quote.css. */
+@page{size:900px 1273px;margin:0}
+body.portrait .page{width:900px;height:1273px}
+.portrait .pg-foot{left:64px;right:64px;bottom:26px}
+
+/* cover */
+.portrait .cover .cv-photo{left:0;right:auto;top:0;width:100%;height:64%;
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 52%,transparent 100%)}
+.portrait .cover .cv-shade{background:
+  linear-gradient(0deg,rgba(var(--ink-rgb),.98) 0,rgba(var(--ink-rgb),.92) 36%,rgba(var(--ink-rgb),.25) 66%,rgba(var(--ink-rgb),.1) 100%),
+  linear-gradient(180deg,rgba(var(--ink-rgb),.6),transparent 22%)}
+.portrait .cv-left{left:64px;right:64px;width:auto;top:0;bottom:176px;justify-content:flex-end;padding:0;gap:16px}
+.portrait .cv-left .logos{position:absolute;top:66px;left:0}
+.portrait .cv-pre{font-size:66px}
+.portrait .cv-title{font-size:50px}.portrait .cv-title.md{font-size:40px}.portrait .cv-title.sm{font-size:31px}
+.portrait .cv-quote{font-size:25px;max-width:none}
+.portrait .svc{max-width:none}
+.portrait .cv-prep{right:64px;left:64px;bottom:58px;text-align:left}
+
+/* intro */
+.portrait .in-left{left:64px;top:76px;width:772px}
+.portrait .in-name{font-size:60px}
+.portrait .in-gallery .cap{left:64px;top:692px}
+.portrait .a1{left:72px;top:760px;width:232px;height:400px}
+.portrait .a2{left:334px;top:730px;width:232px;height:430px}
+.portrait .a3{left:596px;top:760px;width:232px;height:400px;border-radius:999px 999px 18px 18px;z-index:auto}
+.portrait .a3:after{border-radius:999px 999px 24px 24px}
+
+/* events */
+.portrait .event .ev-photo,.portrait .event.flip .ev-photo{left:0;right:auto;width:100%;height:360px;
+  -webkit-mask-image:linear-gradient(180deg,#000 25%,transparent 100%);mask-image:linear-gradient(180deg,#000 25%,transparent 100%)}
+.portrait .event.dark .ev-tint,.portrait .event.dark.flip .ev-tint{background:linear-gradient(180deg,rgba(var(--ink2-rgb),.1) 0,rgba(var(--ink2-rgb),.55) 190px,rgba(var(--ink2-rgb),1) 370px)}
+.portrait .event.light .ev-tint,.portrait .event.light.flip .ev-tint{background:linear-gradient(180deg,rgba(var(--cream-rgb),0) 0,rgba(var(--cream-rgb),.6) 190px,rgba(var(--cream-rgb),1) 370px)}
+.portrait .ev-big,.portrait .event.flip .ev-big{left:auto;right:60px;bottom:auto;top:30px;font-size:190px}
+.portrait .ev-body,.portrait .event.flip .ev-body{left:64px;right:64px;top:250px;bottom:76px}
+.portrait .ev-title{font-size:84px}
+.portrait .ev-row{padding:10px 0 10px 21px}
+.portrait .svc-name{font-size:18px;max-width:64%}
+.portrait .ev-row .amt{font-size:21px}
+.portrait .ev-sub{font-size:27px;margin-top:16px}
+.portrait .ev-total b{font-size:32px}
+
+/* summary */
+.portrait .sm-left{left:64px;top:70px;width:772px;bottom:auto}
+.portrait .sm-left h2{font-size:44px}
+.portrait .sm-card{left:64px;right:64px;width:auto;top:auto;bottom:76px;height:520px}
+.portrait .sm-final b{font-size:64px}
+
+/* inclusions */
+.portrait .incl .arch{left:300px;top:70px;width:300px;height:330px}
+.portrait .incl .incl-body{left:64px;top:450px;width:772px;bottom:76px}
+.portrait .checks li{font-size:16px}
+
+/* terms */
+.portrait .terms .t-head{left:64px;right:64px;top:64px}
+.portrait .terms-list{left:64px;right:64px;top:170px;bottom:76px;columns:1}
+.portrait .terms-list li{font-size:15px;padding-bottom:15px}
+
+/* thank you */
+.portrait .th-center{padding:60px 70px}
+.portrait .th-script{font-size:118px}
+.portrait .th-line{max-width:680px;font-size:27px}
+.portrait .th-contacts{flex-direction:column;align-items:center;gap:18px}
