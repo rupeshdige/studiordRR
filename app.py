@@ -181,12 +181,14 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS company_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS approved_at TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS access_until TEXT;  -- last valid day (YYYY-MM-DD); NULL = unlimited
 CREATE TABLE IF NOT EXISTS companies(
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL, logo TEXT, portfolio_url TEXT, phone TEXT, email TEXT,
   instagram TEXT, tagline TEXT, sort INTEGER DEFAULT 0
 );
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS logo_bg TEXT NOT NULL DEFAULT '#ffffff';
 CREATE TABLE IF NOT EXISTS contacts(
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -456,13 +458,39 @@ def jload(s, default):
         return default
 
 
+ACCESS_PERIODS = [("7", "7 days (trial)"), ("30", "1 month"), ("90", "3 months"),
+                  ("180", "6 months"), ("365", "1 year"), ("0", "Unlimited")]
+
+
+def today_ist():
+    return (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+
+
+def access_expired(u):
+    """True when a (non-admin) account's access period has ended."""
+    if u["role"] == "admin" or not u["access_until"]:
+        return False
+    return u["access_until"] < today_ist().isoformat()
+
+
+def new_access_until(days, current=None):
+    """Last valid day after granting `days` (0 = unlimited). Extends from today or the current end date."""
+    days = int(days)
+    if days == 0:
+        return None
+    base = today_ist()
+    if current and current >= base.isoformat():
+        base = date.fromisoformat(current)
+    return (base + timedelta(days=days)).isoformat()
+
+
 def current_user():
     uid = session.get("uid")
     if not uid:
         return None
     if not hasattr(g, "_user"):
         g._user = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-        if g._user is None or g._user["status"] != "approved":
+        if g._user is None or g._user["status"] != "approved" or access_expired(g._user):
             g._user = None
             session.clear()
     return g._user
@@ -636,6 +664,9 @@ def login():
                        "suspended": "Your account is disabled. Please contact the admin."}
                 flash(msg.get(u["status"], "Your account is not active."), "warn")
                 return render_template("login.html")
+            if access_expired(u):
+                flash("Your access period ended on " + u["access_until"] + ". Please contact the admin to renew it.", "warn")
+                return render_template("login.html")
             session.clear()
             session["uid"] = u["id"]
             session.permanent = True
@@ -667,23 +698,27 @@ def index():
 # --------------------------------------------------------------------------- #
 # Admin – approve / reject / disable accounts
 # --------------------------------------------------------------------------- #
-ADMIN_ACTIONS = {
-    "approve": ("approved", "approved"),
-    "reject": ("rejected", "rejected"),
-    "suspend": ("suspended", "disabled"),
-}
-
-
 @app.route("/admin")
 @admin_required
 def admin():
     db = get_db()
     users = db.execute(
-        "SELECT u.id,u.mobile,u.owner_name,u.company_name,u.status,u.role,u.created_at,u.approved_at,"
+        "SELECT u.id,u.mobile,u.owner_name,u.company_name,u.status,u.role,u.created_at,u.approved_at,u.access_until,"
         "(SELECT COUNT(*) FROM quotes WHERE user_id=u.id) AS quote_count "
         "FROM users u WHERE u.role<>'admin' ORDER BY u.id DESC").fetchall()
-    groups = {k: [u for u in users if u["status"] == k] for k in ("pending", "approved", "rejected", "suspended")}
-    return render_template("admin.html", groups=groups, active="admin")
+    today = today_ist().isoformat()
+    users = [dict(u, days_left=((date.fromisoformat(u["access_until"]) - today_ist()).days
+                                if u["access_until"] else None)) for u in users]
+    groups = {
+        "pending": [u for u in users if u["status"] == "pending"],
+        "approved": [u for u in users if u["status"] == "approved"
+                     and not (u["access_until"] and u["access_until"] < today)],
+        "expired": [u for u in users if u["status"] == "approved"
+                    and u["access_until"] and u["access_until"] < today],
+        "rejected": [u for u in users if u["status"] == "rejected"],
+        "suspended": [u for u in users if u["status"] == "suspended"],
+    }
+    return render_template("admin.html", groups=groups, periods=ACCESS_PERIODS, active="admin")
 
 
 @app.route("/admin/users/<int:uid>/<action>", methods=["POST"])
@@ -694,14 +729,25 @@ def admin_user_action(uid, action):
     if not target or target["role"] == "admin":
         abort(404)
     label = target["company_name"] or target["owner_name"] or target["mobile"]
+    period = request.form.get("period", "30")
+    if period not in dict(ACCESS_PERIODS):
+        period = "30"
     if action == "delete":
         db.execute("DELETE FROM users WHERE id=?", (uid,))
         flash(f"{label} was deleted with all their data.", "ok")
-    elif action in ADMIN_ACTIONS:
-        status, word = ADMIN_ACTIONS[action]
-        db.execute("UPDATE users SET status=?, approved_at=" + ("CURRENT_TIMESTAMP" if status == "approved" else "approved_at")
-                   + " WHERE id=?", (status, uid))
-        flash(f"{label} was {word}.", "ok")
+    elif action in ("approve", "extend"):
+        # approve: access starts today; extend: adds time to the current end date (or to today if already over)
+        until = new_access_until(period, target["access_until"] if action == "extend" else None)
+        db.execute("UPDATE users SET status='approved', access_until=?, approved_at=CURRENT_TIMESTAMP WHERE id=?",
+                   (until, uid))
+        when = "unlimited access" if until is None else "access until " + until
+        flash(f"{label}: {'approved' if action == 'approve' else 'extended'} – {when}.", "ok")
+    elif action == "reject":
+        db.execute("UPDATE users SET status='rejected' WHERE id=?", (uid,))
+        flash(f"{label} was rejected.", "ok")
+    elif action == "suspend":
+        db.execute("UPDATE users SET status='suspended' WHERE id=?", (uid,))
+        flash(f"{label} was disabled.", "ok")
     else:
         abort(404)
     db.commit()
@@ -844,7 +890,7 @@ def blank_state(user_companies):
         "id": None, "companies": [user_companies[0]["id"]] if user_companies else [],
         "mobile": "", "name": "", "place": "", "email": "",
         "days": [{"main_event": "", "date": "", "subs": [
-            {"name": "", "rows": [{"service": "", "amount": "", "note": ""}]}]}],
+            {"name": "", "rows": [{"service": "", "cost": "", "profit": "", "amount": "", "note": ""}]}]}],
         "discount_pct": 0, "valid_till": (date.today() + timedelta(days=15)).isoformat(),
         "inclusions": [], "terms": list(DEFAULT_OPTIONS["terms"][:6]), "photo_ids": [],
         "pdf_format": DEFAULT_FORMAT,
@@ -927,14 +973,19 @@ def parse_quote_payload(data, uid):
             rows = []
             for r in s.get("rows") or []:
                 svc = (r.get("service") or "").strip()
-                amt_raw = r.get("amount")
-                amt = max(0.0, to_num(amt_raw))
-                if not svc and not amt:
+                if r.get("cost") in (None, "") and r.get("amount") not in (None, ""):
+                    cost, profit = max(0.0, to_num(r.get("amount"))), 0.0      # older quotes: amount only
+                else:
+                    cost = max(0.0, to_num(r.get("cost")))
+                    profit = min(1000.0, max(0.0, to_num(r.get("profit"))))
+                amt = round(cost * (1 + profit / 100), 2)                      # final service value
+                if not svc and not cost:
                     continue
                 if not svc:
-                    errors.append(f"Day {i}: an amount is entered without a service name.")
+                    errors.append(f"Day {i}: a cost is entered without a service name.")
                     continue
-                rows.append({"service": svc, "amount": amt, "note": (r.get("note") or "").strip()})
+                rows.append({"service": svc, "cost": round(cost, 2), "profit": profit, "amount": amt,
+                             "note": (r.get("note") or "").strip()})
             if rows:
                 subs.append({"name": (s.get("name") or "").strip(), "rows": rows})
         if not subs:
@@ -1153,14 +1204,14 @@ def build_pages(q, photos_n, row_cap=10.3):
 
         for s in day["subs"]:
             head_w = 1.7 if s["name"] else 0.0
-            first_w = 1.0 + (0.5 if s["rows"][0]["note"] else 0) + (0.55 if len(s["rows"][0]["service"]) > 46 else 0)
+            first_w = 1.0 + (0.5 if s["rows"][0]["note"] else 0) + (0.55 if len(s["rows"][0]["service"]) > 64 else 0)
             if cur and w + head_w + first_w > ROW_CAP:
                 flush()
             if s["name"]:
                 cur.append({"kind": "sub", "name": s["name"], "contd": False})
             w += head_w
             for r in s["rows"]:
-                rw = 1.0 + (0.5 if r["note"] else 0) + (0.55 if len(r["service"]) > 46 else 0)
+                rw = 1.0 + (0.5 if r["note"] else 0) + (0.55 if len(r["service"]) > 64 else 0)
                 if w + rw > ROW_CAP:
                     flush()
                     if s["name"]:
@@ -1585,6 +1636,16 @@ def _clean_url(u):
     return u
 
 
+LOGO_BG_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def clean_logo_bg(f):
+    v = (f.get("logo_bg") or "#ffffff").strip()
+    if v == "custom":
+        v = (f.get("logo_bg_custom") or "").strip()
+    return v.lower() if (v == "transparent" or LOGO_BG_RE.match(v)) else "#ffffff"
+
+
 @app.route("/settings/company", methods=["POST"])
 @login_required
 def settings_company():
@@ -1596,7 +1657,8 @@ def settings_company():
         return redirect(url_for("settings") + "#companies")
     fields = dict(name=name, portfolio_url=_clean_url(f.get("portfolio_url")),
                   phone=(f.get("phone") or "").strip(), email=(f.get("email") or "").strip(),
-                  instagram=(f.get("instagram") or "").strip(), tagline=(f.get("tagline") or "").strip())
+                  instagram=(f.get("instagram") or "").strip(), tagline=(f.get("tagline") or "").strip(),
+                  logo_bg=clean_logo_bg(f))
     logo_file = request.files.get("logo")
     cid = int(f.get("id") or 0) or None
     if cid:
@@ -1614,7 +1676,7 @@ def settings_company():
                 logo = new
             else:
                 flash("Logo could not be read. Use a PNG / JPG image.", "error")
-        db.execute("""UPDATE companies SET name=?,portfolio_url=?,phone=?,email=?,instagram=?,tagline=?,logo=?
+        db.execute("""UPDATE companies SET name=?,portfolio_url=?,phone=?,email=?,instagram=?,tagline=?,logo_bg=?,logo=?
                       WHERE id=?""", (*fields.values(), logo, cid))
         flash("Company updated.", "ok")
     else:
@@ -1622,8 +1684,8 @@ def settings_company():
         if logo_file and logo_file.filename:
             logo = save_image(db, uid, logo_file, "logos")
         n = db.execute("SELECT COALESCE(MAX(sort),0)+1 FROM companies WHERE user_id=?", (uid,)).fetchone()[0]
-        db.execute("""INSERT INTO companies(user_id,name,portfolio_url,phone,email,instagram,tagline,logo,sort)
-                      VALUES (?,?,?,?,?,?,?,?,?)""", (uid, *fields.values(), logo, n))
+        db.execute("""INSERT INTO companies(user_id,name,portfolio_url,phone,email,instagram,tagline,logo_bg,logo,sort)
+                      VALUES (?,?,?,?,?,?,?,?,?,?)""", (uid, *fields.values(), logo, n))
         flash("Company added – you can now select it in new quotes.", "ok")
     db.commit()
     return redirect(url_for("settings") + "#companies")
