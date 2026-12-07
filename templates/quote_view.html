@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ q.number }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ q.number }} <span class="pill status-{{ q.status }}">{{ status_label[q.status] }}</span></h1>
+    <p class="muted">{{ q.cust_name }} · {{ q.cust_mobile }} · {{ q.cust_place }} — <b>{{ q.final_amt | inr }}</b> · {{ pages }} pages</p>
+  </div>
+</div>
+
+<div class="actionbar">
+  <button class="btn primary" id="btnDl" type="button" data-label="⬇ Download PDF">⬇ Download PDF</button>
+  <button class="btn wa" id="btnWa" type="button">WhatsApp</button>
+  <button class="btn mail" id="btnMail" type="button">✉ Email</button>
+  <a class="btn ghost" href="{{ url_for('quote_edit', qid=q.id) }}">✎ Edit</a>
+  <a class="btn ghost" href="{{ url_for('master') }}">◫ Master</a>
+</div>
+
+<p class="dl-note" id="dlNote">The PDF is created when you press Download (first time can take 5–10 seconds) and is saved to your device as <b>{{ share.filename }}</b>.</p>
+<form method="post" action="{{ url_for('quote_set_format', qid=q.id) }}" class="fmt-switch" style="margin-bottom:14px">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <label class="muted small" for="fmtSel">PDF format:</label>
+  <select name="pdf_format" id="fmtSel" onchange="this.form.submit()">
+    {% for f in formats %}<option value="{{ f.key }}" {{ 'selected' if f.key == fmt.key }}>{{ f.label }}</option>{% endfor %}
+  </select>
+</form>
+
+<div class="preview-frame">
+  <div id="pdfBusy" class="busy" hidden>Creating your PDF…</div>
+  <iframe src="{{ url_for('quote_render', qid=q.id) }}" title="Quote preview" id="preview"></iframe>
+</div>
+
+<dialog id="mailDlg" class="dlg">
+  <form class="stack" id="mailForm">
+    <h2 class="card-title">Email quotation</h2>
+    <label>To <input name="to" type="email" required value="{{ share.email }}" placeholder="customer@email.com"></label>
+    <label>Subject <input name="subject" value="{{ share.subject }}"></label>
+    <label>Message <textarea name="body" rows="9">{{ share.mail_body }}</textarea></label>
+    {% if not share.smtp_ready %}
+      <p class="hint warn">Direct sending is not set up (add SMTP details in <code>.env</code>). “Open in mail app” will open your email app – attach the downloaded PDF.</p>
+    {% endif %}
+    <div class="dlg-actions">
+      <button class="btn ghost" type="button" data-close>Close</button>
+      <button class="btn ghost" type="button" id="mailto">Open in mail app</button>
+      {% if share.smtp_ready %}<button class="btn primary" type="submit">Send with PDF</button>{% endif %}
+    </div>
+  </form>
+</dialog>
+
+<script id="share" type="application/json">{{ share | tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/view.js') }}"></script>{% endblock %}

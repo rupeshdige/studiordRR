@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.py": { "maxDuration": 60, "includeFiles": "templates/**" },
+    "api/pdf.js": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/pdf/:token", "destination": "/api/pdf?token=:token" },
+    { "source": "/:path*", "destination": "/api/index?__p=/:path*" }
+  ]
+}

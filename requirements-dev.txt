@@ -1,0 +1,3 @@
+# Only for running on your own computer (local PDF creation). Not needed on Vercel.
+-r requirements.txt
+playwright>=1.40
