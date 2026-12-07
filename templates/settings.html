@@ -1,6 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Settings{% endblock %}
 {% block content %}
+{% macro bg_picker(cur) %}
+  {% set presets = [('White','#ffffff'),('Cream','#f8f1e6'),('Black','#16110e'),('Gold','#c9a15b'),('Transparent','transparent')] %}
+  {% set cur = cur or '#ffffff' %}
+  <div class="bg-pick"><span class="lbl">Logo background colour</span>
+    <div class="bg-swatches">
+    {% for name, hex in presets %}
+      <label title="{{ name }}"><input type="radio" name="logo_bg" value="{{ hex }}" {{ 'checked' if cur == hex }}><i class="{{ 'tr' if hex == 'transparent' }}" style="{{ 'background:' ~ hex if hex != 'transparent' }}"></i><small>{{ name }}</small></label>
+    {% endfor %}
+      <label title="Pick any colour"><input type="radio" name="logo_bg" value="custom" {{ 'checked' if cur not in presets|map(attribute=1)|list }}><input type="color" name="logo_bg_custom" value="{{ cur if cur.startswith('#') else '#ffffff' }}" onclick="this.previousElementSibling.checked=true"><small>Custom</small></label>
+    </div>
+  </div>
+{% endmacro %}
+
 <div class="page-head"><div><h1>Settings</h1><p class="muted">Your companies, logos, cover message and dropdown lists.</p></div></div>
 
 <section class="card" id="companies">
@@ -10,10 +23,11 @@
   {% for c in my_companies %}
     <form class="co-card" method="post" action="{{ url_for('settings_company') }}" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="id" value="{{ c.id }}">
-      <div class="co-logo">{% if c.logo %}<img src="{{ url_for('media', kind='logos', filename=c.logo) }}" alt="">{% else %}<span class="mono big">{{ c.name[:1] }}</span>{% endif %}</div>
+      <div class="co-logo" style="{% if c.logo_bg and c.logo_bg != 'transparent' %}background:{{ c.logo_bg }}{% endif %}">{% if c.logo %}<img src="{{ url_for('media', kind='logos', filename=c.logo) }}" alt="">{% else %}<span class="mono big">{{ c.name[:1] }}</span>{% endif %}</div>
       <label>Company name <b class="req">*</b><input name="name" value="{{ c.name }}" required></label>
       <label>Logo <input type="file" name="logo" accept="image/*"></label>
       {% if c.logo %}<label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove current logo</label>{% endif %}
+      {{ bg_picker(c.logo_bg) }}
       <label>Portfolio link <input name="portfolio_url" value="{{ c.portfolio_url or '' }}" placeholder="https://snapunity.com/Memoraa"></label>
       <div class="grid2">
         <label>Phone <input name="phone" value="{{ c.phone or '' }}"></label>
@@ -32,6 +46,7 @@
       <h3>＋ Add another company</h3>
       <label>Company name <b class="req">*</b><input name="name" required placeholder="e.g. RD Cinematics &amp; Photography"></label>
       <label>Logo <input type="file" name="logo" accept="image/*"></label>
+      {{ bg_picker('#ffffff') }}
       <label>Portfolio link <input name="portfolio_url" placeholder="https://…"></label>
       <div class="grid2">
         <label>Phone <input name="phone"></label>

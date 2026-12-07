@@ -1,18 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Admin{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Admin</h1><p class="muted">Approve new studios before they can log in.</p></div></div>
+<div class="page-head"><div><h1>Admin</h1><p class="muted">Approve new studios, choose how long they can use the app, and renew when it ends.</p></div></div>
 
-{% macro btn(u, action, label, cls, ask='') %}
+{% macro post(u, action, label, cls, ask='') %}
 <form method="post" action="{{ url_for('admin_user_action', uid=u.id, action=action) }}"{% if ask %} onsubmit="return confirm('{{ ask }}')"{% endif %}>
   <input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="btn small {{ cls }}" type="submit">{{ label }}</button>
 </form>
 {% endmacro %}
 
+{% macro with_period(u, action, label, cls, default='30') %}
+<form class="inline-form" method="post" action="{{ url_for('admin_user_action', uid=u.id, action=action) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <select name="period" aria-label="Access period">
+    {% for v, name in periods %}<option value="{{ v }}" {{ 'selected' if v == default }}>{{ name }}</option>{% endfor %}
+  </select>
+  <button class="btn small {{ cls }}" type="submit">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro until(u) %}
+  {% if u.access_until %}{{ u.access_until | dshort }}<span class="until">{% if u.days_left is not none and u.days_left >= 0 %}{{ u.days_left }} day{{ '' if u.days_left == 1 else 's' }} left{% else %}ended{% endif %}</span>
+  {% else %}Unlimited{% endif %}
+{% endmacro %}
+
 {% macro table(rows, kind) %}
 {% if rows %}
 <div class="table-wrap"><table class="table responsive">
-  <thead><tr><th>Company</th><th>Name</th><th>Mobile (login ID)</th><th>Requested</th><th>Quotes</th><th></th></tr></thead>
+  <thead><tr><th>Company</th><th>Name</th><th>Mobile (login ID)</th><th>Requested</th>{% if kind in ('approved','expired') %}<th>Access till</th>{% endif %}<th>Quotes</th><th></th></tr></thead>
   <tbody>
   {% for u in rows %}
     <tr>
@@ -20,12 +35,14 @@
       <td data-l="Name">{{ u.owner_name or '—' }}</td>
       <td data-l="Mobile"><a href="tel:{{ u.mobile }}">{{ u.mobile }}</a></td>
       <td data-l="Requested">{{ (u.created_at or '')[:10] }}</td>
+      {% if kind in ('approved','expired') %}<td data-l="Access till">{{ until(u) }}</td>{% endif %}
       <td data-l="Quotes">{{ u.quote_count }}</td>
       <td class="actions">
-        {% if kind == 'pending' %}{{ btn(u,'approve','Approve','primary') }}{{ btn(u,'reject','Reject','danger') }}
-        {% elif kind == 'approved' %}{{ btn(u,'suspend','Disable','danger','Disable this account? They will be logged out.') }}
-        {% else %}{{ btn(u,'approve','Approve','primary') }}{% endif %}
-        {{ btn(u,'delete','Delete','danger','Delete this account and ALL its data permanently?') }}
+        {% if kind == 'pending' %}{{ with_period(u,'approve','Approve','primary') }}{{ post(u,'reject','Reject','danger') }}
+        {% elif kind == 'approved' %}{{ with_period(u,'extend','Extend','primary') }}{{ post(u,'suspend','Disable','danger','Disable this account? They will be logged out.') }}
+        {% elif kind == 'expired' %}{{ with_period(u,'extend','Renew','primary') }}
+        {% else %}{{ with_period(u,'approve','Approve','primary') }}{% endif %}
+        {{ post(u,'delete','Delete','danger','Delete this account and ALL its data permanently?') }}
       </td>
     </tr>
   {% endfor %}
@@ -36,12 +53,20 @@
 
 <section class="card">
   <h2 class="card-title">Waiting for approval <span class="pill pending">{{ groups.pending|length }}</span></h2>
+  <p class="muted small">Pick the access period, then press Approve. The user can log in until the last day of that period.</p>
   {{ table(groups.pending, 'pending') }}
 </section>
 <section class="card">
   <h2 class="card-title">Approved studios <span class="pill approved">{{ groups.approved|length }}</span></h2>
   {{ table(groups.approved, 'approved') }}
 </section>
+{% if groups.expired %}
+<section class="card">
+  <h2 class="card-title">Access period ended <span class="pill expired">{{ groups.expired|length }}</span></h2>
+  <p class="muted small">These users cannot log in until you renew them.</p>
+  {{ table(groups.expired, 'expired') }}
+</section>
+{% endif %}
 {% if groups.rejected or groups.suspended %}
 <section class="card">
   <h2 class="card-title">Rejected / disabled <span class="pill rejected">{{ groups.rejected|length + groups.suspended|length }}</span></h2>

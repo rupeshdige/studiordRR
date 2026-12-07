@@ -7,13 +7,17 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- normalise state ---------- */
-  const blankRow = () => ({ service: '', amount: '', note: '' });
+  const blankRow = () => ({ service: '', cost: '', profit: '', amount: '', note: '' });
+  const finalOf = r => { const c = parseFloat(r.cost) || 0, p = parseFloat(r.profit) || 0; return Math.round(c * (1 + p / 100) * 100) / 100; };
   const blankSub = () => ({ name: '', rows: [blankRow()] });
   const blankDay = () => ({ main_event: '', date: '', subs: [blankSub()] });
   if (!S.days || !S.days.length) S.days = [blankDay()];
   S.days.forEach(d => {
     if (!d.subs || !d.subs.length) d.subs = [blankSub()];
-    d.subs.forEach(s => { if (!s.rows || !s.rows.length) s.rows = [blankRow()]; s.rows.forEach(r => { if (!r.amount) r.amount = ''; }); });
+    d.subs.forEach(s => { if (!s.rows || !s.rows.length) s.rows = [blankRow()]; s.rows.forEach(r => {
+      if ((r.cost === undefined || r.cost === '') && r.amount) { r.cost = r.amount; r.profit = 0; }   // older quotes
+      r.cost = r.cost || ''; r.profit = r.profit || ''; r.amount = r.cost ? finalOf(r) : '';
+    }); });
   });
   S.inclusions = S.inclusions || []; S.terms = S.terms || []; S.photo_ids = S.photo_ids || [];
   S.pdf_format = S.pdf_format || 'land_royal';
@@ -78,7 +82,9 @@
   const rowHTML = (r, ri) => `
     <div class="srow" data-r="${ri}">
       <input data-f="service" list="dl-service" placeholder="Service (e.g. Traditional Photography)" value="${esc(r.service)}">
-      <input data-f="amount" class="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ₹" value="${esc(r.amount)}">
+      <input data-f="cost" class="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Cost ₹" value="${esc(r.cost)}">
+      <div class="pct-wrap"><input data-f="profit" class="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Profit" value="${esc(r.profit)}"></div>
+      <input data-final class="amt fin" readonly tabindex="-1" placeholder="Final ₹" value="${r.amount ? esc(r.amount) : ''}" title="Final value = cost + profit %">
       <input data-f="note" class="note" placeholder="Note (optional)" value="${esc(r.note)}">
       <button type="button" class="icon-btn del" data-act="del-row" title="Remove">✕</button>
     </div>`;
@@ -92,6 +98,7 @@
         <input data-f="name" list="dl-subevent" placeholder="Sub event – e.g. Engagement, Haldi (optional)" value="${esc(s.name)}">
         <button type="button" class="icon-btn del" data-act="del-sub" title="Remove sub event">✕</button>
       </div>
+      <div class="srow-head"><span>Service</span><span>Your cost ₹</span><span>Profit %</span><span>Final ₹</span><span>Note</span><span></span></div>
       <div class="rows">${s.rows.map(rowHTML).join('')}</div>
       <div class="sub-foot">
         <div class="quickchips">${quick}</div>
@@ -121,10 +128,17 @@
   daysEl.addEventListener('input', e => {
     const t = e.target, f = t.dataset.f; if (!f) return;
     const day = S.days[+t.closest('.day').dataset.d];
-    if (t.closest('.srow')) day.subs[+t.closest('.sub').dataset.s].rows[+t.closest('.srow').dataset.r][f] = t.value;
+    if (t.closest('.srow')) {
+      const row = day.subs[+t.closest('.sub').dataset.s].rows[+t.closest('.srow').dataset.r];
+      row[f] = t.value;
+      if (f === 'cost' || f === 'profit') {            // final service value = cost + profit %, automatically
+        row.amount = row.cost ? finalOf(row) : '';
+        t.closest('.srow').querySelector('[data-final]').value = row.amount || '';
+      }
+    }
     else if (t.closest('.sub-head')) day.subs[+t.closest('.sub').dataset.s].name = t.value;
     else day[f] = t.value;
-    if (f === 'amount') recalc();
+    if (f === 'cost' || f === 'profit') recalc();
   });
   daysEl.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -138,7 +152,7 @@
       case 'del-row': day.subs[si].rows.splice(ri, 1); if (!day.subs[si].rows.length) day.subs[si].rows.push(blankRow()); break;
       case 'quick': {
         const rows = day.subs[si].rows, last = rows[rows.length - 1];
-        if (last && !last.service && !last.amount) last.service = b.dataset.v; else rows.push({ service: b.dataset.v, amount: '', note: '' });
+        if (last && !last.service && !last.cost) last.service = b.dataset.v; else rows.push({ ...blankRow(), service: b.dataset.v });
         break;
       }
       case 'del-day':
@@ -152,7 +166,7 @@
     if (b.dataset.act === 'quick' || b.dataset.act === 'add-row') {
       const subNow = daysEl.querySelectorAll('.day')[di].querySelectorAll('.sub')[si];
       const rows = subNow.querySelectorAll('.srow'), last = rows[rows.length - 1];
-      (b.dataset.act === 'quick' ? last.querySelector('[data-f=amount]') : last.querySelector('[data-f=service]')).focus();
+      (b.dataset.act === 'quick' ? last.querySelector('[data-f=cost]') : last.querySelector('[data-f=service]')).focus();
     }
   });
   $('#addDay').addEventListener('click', () => {
@@ -175,11 +189,16 @@
       el.querySelector('[data-subtotal]').textContent = t ? 'Sub total ' + inr(t) : '';
       sub += t;
     });
+    let cost = 0;
+    S.days.forEach(d => d.subs.forEach(s => s.rows.forEach(r => { cost += parseFloat(r.cost) || 0; })));
     const p = Math.min(100, Math.max(0, parseFloat(S.discount_pct) || 0));
     const disc = Math.round(sub * p) / 100, fin = sub - disc;
     $('#t_sub').textContent = inr(sub);
     $('#t_disc').textContent = (disc ? '− ' : '') + inr(disc);
     $('#t_final').textContent = inr(fin);
+    let pf = document.getElementById('t_profit');
+    if (!pf) { pf = document.createElement('p'); pf.id = 't_profit'; pf.className = 'hint'; $('#t_final').closest('.totals').appendChild(pf); }
+    pf.innerHTML = cost ? 'Only you see this &nbsp;·&nbsp; Your cost <b>' + inr(cost) + '</b> &nbsp;·&nbsp; Profit after discount <b>' + inr(fin - cost) + '</b>' : '';
     $('#t_final2').textContent = inr(fin);
   }
 

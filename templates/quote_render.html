@@ -7,13 +7,14 @@
 <link rel="stylesheet" href="{{ asset('static', 'fonts/fonts.css') }}">
 <link rel="stylesheet" href="{{ asset('static', 'css/quote.css') }}">
 {% if orient == 'portrait' %}<link rel="stylesheet" href="{{ asset('static', 'css/quote_portrait.css') }}">{% endif %}
-<style>{{ theme_style | safe }}</style>
+<style>{{ theme_style | safe }}
+.ev-row .svc-name,.portrait .ev-row .svc-name{max-width:94%}</style>
 </head>
 <body class="{{ mode }} {{ orient }}">
 
 {% macro bg(url) %}{% if url %}background-image:url('{{ url }}'){% endif %}{% endmacro %}
 {% macro cls(url) %}{{ '' if url else 'none' }}{% endmacro %}
-{% macro logo(c) %}<div class="logo-badge">{% if c.logo_url %}<img src="{{ c.logo_url }}" alt="">{% else %}<span class="logo-mono">{{ c.initials }}</span>{% endif %}</div>{% endmacro %}
+{% macro logo(c) %}<div class="logo-badge" style="{% if c.logo_bg == 'transparent' %}background:transparent;box-shadow:none{% else %}background:{{ c.logo_bg or '#ffffff' }}{% endif %}">{% if c.logo_url %}<img src="{{ c.logo_url }}" alt="">{% else %}<span class="logo-mono">{{ c.initials }}</span>{% endif %}</div>{% endmacro %}
 {% macro ornament(color) %}<svg class="orn" viewBox="0 0 220 18" fill="none"><path d="M0 9H88M132 9H220" stroke="{{ color }}" stroke-width="1"/><path d="M110 1L118 9L110 17L102 9Z" fill="{{ color }}"/><circle cx="94" cy="9" r="2" fill="{{ color }}"/><circle cx="126" cy="9" r="2" fill="{{ color }}"/></svg>{% endmacro %}
 {% macro foot(p) %}<div class="pg-foot"><span>{{ names }}</span><span>{{ '%02d' % p.n }} / {{ '%02d' % p.total }}</span></div>{% endmacro %}
 {% macro check() %}<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="none" stroke="{{ theme.gold }}" stroke-width="1.4"/><path d="M7 12.5l3.2 3.2L17 8.8" fill="none" stroke="{{ theme.gold2 }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
@@ -94,8 +95,6 @@
       {% else %}
         <div class="ev-row">
           <div class="svc-name">{{ it.service }}{% if it.note %}<small>{{ it.note }}</small>{% endif %}</div>
-          <span class="dots"></span>
-          {% if it.amount %}<div class="amt">{{ it.amount | inr }}</div>{% else %}<div class="amt inc">Included</div>{% endif %}
         </div>
       {% endif %}
     {% endfor %}
